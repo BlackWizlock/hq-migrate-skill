@@ -1,33 +1,42 @@
-# hq-migrate
+# AI HQ Migration & Token Diet Skills
 
-A platform-agnostic skill (macOS / Linux / Windows) for migrating and repairing an AI workspace (HQ) when moving from legacy AI tools to a new AI environment.
+Two platform-agnostic skills (macOS / Linux / Windows) for migrating, repairing, and optimizing an AI workspace (HQ) when moving from legacy AI tools to a new AI environment.
 
-## Why This Skill Exists
+## Included Skills
 
-Migrating or cleaning up an AI workspace by copying dotfiles and folders almost always breaks the setup:
-- **Context & instruction overflow:** Loading every MCP server, skill, and agent globally — or letting root rules grow in dated layers — silently truncates instructions or evicts critical roles (like security or QA).
-- **Text-only prohibitions & false-green backups:** Guard scripts stay in warn-only mode, miss shell commands, or allow self-modification of configs/hooks; backup scripts exit `0` even when every run fails.
-- **Hardcoded paths & broken dependencies:** Scripts, hooks, and MCP configs break due to hardcoded absolute paths, legacy roots, wrong interpreters, or unpinned `npx -y` packages.
-- **Scattered skills & unconfigured agents:** Multiple AI tools read stale caches or divergent copies; agents lack native formatting, boundaries, and modular scoping.
-- **Broken hooks & Git pollution:** Event names and tool matchers drift across platforms, hooks accumulate `.tmp` files and huge logs, and `node_modules` or `.env` files pollute Git repositories.
+### 1. `hq-migrate` (`hq-migrate/SKILL.md`)
+Full 4-stage migration and repair protocol (**Read-Only Audit → Built-In `grill-me` Interview → Modular Repair → Verification (DoD)**):
+- **Storage & OS hygiene:** Maps your real folder structure via built-in `grill-me` (works even without a standalone `grill-me` skill), handles macOS/Linux/Windows specifics (PowerShell, Task Scheduler, NTFS ACL, 240-char path limit).
+- **Real backups & guardrails:** Catches false-green `exit 0` backups, enforces real blocking guardrails (file tools + Bash/PowerShell), blocks self-modification of agent configs/hooks.
+- **Zero hardcoding:** Creates `.env` (outside Git) and a central path-variables file; removes hardcoded paths and secrets.
+- **Skills, agents, MCP & hooks:** Consolidates skills into the HQ, configures agents, pins MCP versions (no unpinned `npx -y`), scopes tools, aligns hook matchers with actual logs, and cleans Git (`node_modules`, `.tmp`, runtime configs).
 
-`hq-migrate` enforces a strict 4-stage workflow — **Read-Only Audit → Built-In `grill-me` Interview → Modular Repair → Verification (DoD)** — so any AI agent can safely rebuild your HQ without assumptions.
+### 2. `token-diet` (`token-diet/SKILL.md`)
+Dedicated token-reduction and context-budget skill with a **hard cap of `<= 20,000 tokens`** for the entire incoming instruction bundle (root rules + auto-loaded context + hook injections + skill/agent metadata + eager MCP schemas + mandatory pre-task playbooks):
+- Measures exact `Before vs. After` token footprint across all 6 layers (using accurate Cyrillic/mixed tokenization math).
+- Compresses root rules into a ~100–150 line map, enforces progressive disclosure, modularizes profiles/lazy MCP, eliminates hook token tax, and prevents future bloat with a one-in/one-out rule.
+
+---
 
 ## Install on Another Machine
 
-**Git clone:**
+**Git clone (both skills):**
 ```bash
 git clone https://github.com/BlackWizlock/hq-migrate-skill.git
 ```
 
-**One-file download (macOS / Linux):**
+**One-command download (macOS / Linux):**
 ```bash
-mkdir -p hq-migrate && curl -fsSL https://raw.githubusercontent.com/BlackWizlock/hq-migrate-skill/main/hq-migrate/SKILL.md -o hq-migrate/SKILL.md
+mkdir -p hq-migrate token-diet && \
+curl -fsSL https://raw.githubusercontent.com/BlackWizlock/hq-migrate-skill/main/hq-migrate/SKILL.md -o hq-migrate/SKILL.md && \
+curl -fsSL https://raw.githubusercontent.com/BlackWizlock/hq-migrate-skill/main/token-diet/SKILL.md -o token-diet/SKILL.md
 ```
 
-**One-file download (Windows PowerShell):**
+**One-command download (Windows PowerShell):**
 ```powershell
-New-Item -ItemType Directory -Force -Path hq-migrate | Out-Null; Invoke-WebRequest -Uri "https://raw.githubusercontent.com/BlackWizlock/hq-migrate-skill/main/hq-migrate/SKILL.md" -OutFile "hq-migrate\SKILL.md"
+New-Item -ItemType Directory -Force -Path hq-migrate, token-diet | Out-Null
+Invoke-WebRequest -Uri "https://raw.githubusercontent.com/BlackWizlock/hq-migrate-skill/main/hq-migrate/SKILL.md" -OutFile "hq-migrate\SKILL.md"
+Invoke-WebRequest -Uri "https://raw.githubusercontent.com/BlackWizlock/hq-migrate-skill/main/token-diet/SKILL.md" -OutFile "token-diet\SKILL.md"
 ```
 
-Copy `hq-migrate/` into your AI environment's skills directory (or pass `hq-migrate/SKILL.md` directly to your agent).
+Copy `hq-migrate/` and `token-diet/` into your AI environment's skills directory (or pass the `SKILL.md` files directly to your agent).
