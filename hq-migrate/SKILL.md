@@ -1,91 +1,100 @@
 ---
 name: hq-migrate
-description: Полная миграция и починка AI-штаба при переходе со старых AI-сред на новую (независимо от платформы). Проводит аудит, встроенный grill-me по структуре хранения и решениям, создаёт .env и файл переменных путей, убирает хардкод, переносит скиллы в штаб, настраивает агентов, модульность, MCP, хуки и расписания, затем верифицирует результат. Триггеры — «миграция штаба», «почини штаб», «перенести скиллы в штаб», «убрать хардкод путей», «настроить агентов и MCP после переезда», «hq-migrate».
+description: Platform-agnostic migration and repair protocol for AI workspaces (HQs) moving from legacy AI tools to a new AI environment. Runs a read-only audit, conducts a built-in grill-me interview to map storage structure and architectural decisions, creates .env and path-variable files, removes hardcoded paths/secrets, consolidates skills into the HQ, configures agents, modularizes context, fixes MCP servers, hooks, and schedules, and verifies everything end-to-end. Triggers — "migrate HQ", "fix AI workspace", "consolidate skills", "remove hardcoded paths", "setup agents and MCP after migration", "hq-migrate".
 ---
 
-# Миграция и починка AI-штаба (независимо от ИИ-среды)
+# AI HQ Migration & Repair (Platform-Agnostic)
 
-Ты — инженер по инфраструктуре AI-агентов. Этот скилл задаёт строгий 4-этапный протокол для приведения AI-штаба в чистую, модульную, воспроизводимую рабочую структуру при переезде со старых AI-инструментов на текущую рабочую ИИ-среду.
+## Why This Skill Exists
 
----
+When migrating an AI workspace ("HQ") from legacy AI coding tools to a new AI environment, simply copying config folders breaks almost everything:
+- **Context budget overflow:** Dumping all MCP servers, skills, and agents into a single global config causes the new AI runtime to silently evict critical roles (such as security or QA) and skills from its context window.
+- **Hardcoded paths & broken dependencies:** Legacy scripts, hooks, and MCP configs hardcode user-specific absolute paths, old root directories, or wrong Python/Node interpreters.
+- **Scattered skills & misaligned agents:** Skills live in multiple legacy directories with broken links or invalid frontmatter; agents lack clear boundaries, tool permissions, or native formatting.
+- **Broken hooks & schedules:** Event names and tool matchers differ across AI platforms, causing lifecycle hooks and background cron/launchd jobs to fail silently.
+- **Secret sprawl & Git pollution:** API keys leak into JSON configs, and new AI runtime config files pollute `git status` across project repositories.
 
-## Жёсткие правила
-1. **Сначала аудит и интервью, потом правки.** Ничего не удаляй, не перемещай и не перезаписывай, пока не снимешь резервную копию текущих глобальных и проектных конфигов (в отдельную папку `.backup-pre-migration/`) и не пройдёшь с владельцем Этап 2 (`grill-me`).
-2. **Безопасность секретов.** Никогда не выводи токены, пароли и API-ключи в чат или логи. Не хардкодь секреты в конфигах и скриптах — выноси их в `.env` (права `600`, вне Git) или в менеджер секретов.
-3. **Никакого хардкода.** Абсолютные пути пользователя, пути к проектам, базе знаний, скриптам и интерпретаторам должны задаваться через переменные окружения / единый файл переменных путей, а не зашиваться вручную в каждый скрипт, хук и конфиг.
-4. **Воспроизводимость.** Синхронизация скиллов, агентов, модулей и проектов должна идти через воспроизводимые скрипты из единого канона внутри штаба, а не ручным копированием.
-5. **Доказательства вместо слов.** Не объявляй «готово» без фактической проверки каждого MCP, хука, скилла, агента, `.env` и старта новой сессии.
-
----
-
-## Этап 1. Полный аудит (Read-Only)
-Изучи рабочую папку штаба, глобальные конфиги пользователя и механизм обнаружения текущей ИИ-среды:
-
-1. **Структура хранения:** построй карту текущего дерева папок — где лежат корень штаба, личные и клиентские проекты, база знаний / Vault, общий канон (правила, скиллы, агенты, шаблоны), локальные секреты, кэши/бэкапы и Git-репозитории (включая worktree и подмодули). Отметь дубли, старые корневые папки и сломанные пути.
-2. **Хардкод и переменные окружения:** найди все захардкоженные абсолютные пути, старые пути проектов/сред и зашитые секреты в скриптах, хуках, MCP-конфигах, скиллах, агентах и инструкциях.
-3. **Инструкции и источники правды:** найди все файлы инструкций агентов (корневые и проектные), выяви рассинхрон и ссылки на выведенные из работы CLI, команды и ритуалы старых сред.
-4. **MCP-серверы:** собери все определения MCP из глобальных и проектных конфигов. Найди дубли, битые пути к бинарникам и скриптам, отсутствующие зависимости (`python`, `node`, пакеты), протухшие токены и прямые подключения в обход ограничений безопасности.
-5. **Скиллы и агенты (роли / субагенты):** найди все скиллы и описания агентов (в том числе разбросанные в глобальных папках старых сред и отдельных проектах). Проверь frontmatter, дубли имён, битые ссылки на файлы/скрипты и совместимость с текущей ИИ-средой. Оцени общий объём: не вытесняют ли все скиллы/агенты/MCP разом критичные роли (например, безопасность и QA) из бюджета контекста.
-6. **Хуки (Hooks) и расписания:** найди все конфиги и скрипты хуков, проверь соответствие имён событий и названий инструментов текущей ИИ-среде. Проверь системные расписания (`launchd` / `cron`) на битые пути и вызовы старых CLI.
-7. **Окружение и Git:** проверь, какие интерпретаторы реально вызываются скриптами, и не засоряют ли служебные файлы новой ИИ-среды `git status` в проектах.
-
-Выдай краткую сводку аудита таблицей: `Компонент | Найденные проблемы | Что блокирует работу`.
+This skill gives any AI agent a disciplined, 4-stage engineering protocol to audit the workspace, interview the owner about their exact storage layout (even if no standalone `grill-me` skill is installed), and rebuild the HQ into a clean, modular, verifiable, and platform-independent structure.
 
 ---
 
-## Этап 2. Встроенный Grill-Me (интервью по структуре хранения и решениям до любых правок)
-Даже если в среде нет отдельного скилла `grill-me`, проведи с владельцем короткий, жёсткий разбор всех неопределённостей, которые выявил аудит.
-
-**Правила интервью:**
-- Задавай **по одному вопросу за раз** (или компактным блоком, если вопросы строго независимы), пока не закроешь все развилки.
-- Не задавай вопросов, ответы на которые можно прочитать в файлах или коде — сначала проверь сам.
-- В каждом вопросе давай **2–3 конкретных варианта**, объясняй последствия (риски, сложность поддержки, контекст) и **прямо отмечай один вариант как «Рекомендую»**.
-- Обязательно разбери следующие блоки (если они не очевидны из файлов):
-  1. **Структура хранения:** где физически должны жить корень штаба, проекты (личные/клиентские), база знаний (Vault), общий канон (правила, скиллы, агенты), служебные скрипты/модули, секреты и резервные копии; какие папки оставляем на месте, а какие сводим в единую структуру.
-  2. **Файлы `.env` и переменных путей:** где храним `.env` с секретами (вне Git, права `600`), где храним файл переменных путей штаба (и `.env.example` как шаблон), какие переменные стандартизируем (корень штаба, проекты, база знаний, канон, интерпретаторы).
-  3. **Единый источник правды для инструкций:** какой файл остаётся редактируемым каноном и как поступаем со старыми точками входа (симлинки / архив / удаление).
-  4. **Модульность и бюджет контекста:** что живёт глобально (`core`), а что выносится в профильные модули и подключается только в нужных проектах (финансы, клиенты/документы, инженерия/инфра и т.д.).
-  5. **Скиллы, агенты, MCP и расписания:** какие переносим в штаб и оставляем в бою, какие переводим в lazy/профильный режим, а какие выводим в архив; какие права/границы даём агентам и какие деструктивные инструменты MCP режем глобально.
-
-Зафиксируй итоговый список принятых решений (включая согласованную карту папок и схему `.env`) в 8–12 строк, получи явное «Ок, делаем» и только после этого переходи к Этапу 3.
+## Hard Rules
+1. **Audit and interview before any edits.** Never delete, move, or overwrite anything until you back up existing global and project configs (into `.backup-pre-migration/`) and complete Stage 2 (`grill-me`) with the owner.
+2. **Secret hygiene.** Never print tokens, passwords, or API keys to stdout, chat, or logs. Never hardcode secrets in configs or scripts — move them into `.env` (permissions `600`, gitignored) or a secret manager.
+3. **Zero hardcoding.** User home paths, HQ root, projects, knowledge base, scripts, and interpreter paths must be driven by environment variables / a central path-variables file — never hardcoded per script, hook, or config.
+4. **Reproducibility.** Syncing skills, agents, modules, and project configs must be automated via reproducible scripts from a single source of truth inside the HQ — never manual copy-pasting.
+5. **Evidence over claims.** Never declare the migration complete without verifying every MCP server, hook, skill, agent, `.env` load, and a clean session start.
 
 ---
 
-## Этап 3. Починка и сборка чистой структуры
+## Stage 1: Full Read-Only Audit
+Inspect the HQ workspace, user-level global configs, and the native discovery mechanism of the current AI environment:
 
-1. **Файлы `.env`, переменные путей и зачистка хардкода:**
-   - Создай `.env` для секретов (права `600`, строго вне Git), `.env.example` (шаблон без значений) и файл переменных путей штаба (с автоподхватом в shell / скриптах / хуках).
-   - Вычисти весь хардкод абсолютных путей и секретов из скриптов, хуков, MCP-конфигов, скиллов, агентов и инструкций, заменив их на переменные окружения и относительные пути от корня штаба.
-2. **Структура хранения и инструкции:**
-   - Приведи пути и инструкции к согласованной карте хранения и единому источнику правды, вычисти упоминания старых сред и мёртвых команд.
-3. **Перенос скиллов в штаб:**
-   - Собери все разрозненные скиллы в единый каталог канона внутри штаба, убери дубли и битые ссылки, приведи frontmatter к валидному формату.
-   - Настрой автоматическую синхронизацию скиллов из канона в нативную структуру текущей ИИ-среды.
-4. **Настройка агентов (ролей / субагентов):**
-   - Собери и дедуплицируй описания всех агентов внутри канона штаба.
-   - Приведи их к нативному формату текущей ИИ-среды: задай чёткие роли, границы ответственности, доступные инструменты/права и распределение по профилям (`core` vs проектные модули), чтобы критичные роли не вытеснялись из контекста.
-5. **Модульность, MCP и безопасность:**
-   - Вынеси профильные MCP, скиллы и агентов из глобального конфига в проектные модули/профили, оставив глобально только `core`.
-   - Настрой воспроизводимые скрипты синхронизации модулей и проектов (с возможностью переопределять профиль в метаданных проекта).
-   - Убери дубли и битые пути MCP, настрой lazy-загрузку (если поддерживается) и единую прослойку фильтрации инструментов (`allowlist` по профилям + жёсткий `denylist` на деструктивные операции).
-6. **Хуки и расписания:**
-   - Адаптируй все хуки под нативные имена событий и инструментов текущей ИИ-среды, подключи чтение переменных путей и рабочих интерпретаторов без хардкода.
-   - Убери зависимости хуков от старых корневых папок; обнови или отключи устаревшие фоновые расписания.
-7. **Git-гигиена:**
-   - Добавь `.env`, локальные служебные файлы и папки текущей ИИ-среды в глобальный `~/.config/git/ignore` и корневой `.gitignore`, чтобы не засорять репозитории проектов и исключить утечку секретов.
+1. **Storage structure:** Map the current folder tree — HQ root, personal and client projects, knowledge base / Vault, shared canon (rules, skills, agents, templates), local secrets, caches/backups, and Git repositories (including worktrees and submodules). Flag duplicates, legacy roots, and broken paths.
+2. **Hardcoding & environment variables:** Find all hardcoded absolute paths, legacy tool directories, and embedded secrets across scripts, hooks, MCP configs, skills, agents, and instructions.
+3. **Instructions & single source of truth:** Locate all root and project instruction files; flag desyncs and references to retired CLIs, commands, or legacy rituals.
+4. **MCP servers:** Inventory all MCP definitions across global and project configs. Flag duplicates, broken binary/script paths, missing runtimes/packages (`python`, `node`, etc.), expired tokens, and direct connections bypassing security scopes.
+5. **Skills & agents (roles/subagents):** Locate all skills and agent definitions (including those scattered across legacy global folders and individual projects). Check frontmatter validity, duplicate names, broken file/script references, and native format compatibility. Assess total context footprint to ensure critical roles (e.g., security, QA) are not evicted.
+6. **Hooks & schedules:** Inventory all hook configs and scripts; verify event names and tool matchers against the current AI environment. Check background schedules (`launchd` / `cron`) for broken paths and legacy CLI calls.
+7. **Runtime & Git hygiene:** Check which interpreters are actually invoked by scripts, and whether new AI environment config files pollute `git status` in repositories.
+
+Present a concise audit table: `Component | Issues Found | What Is Blocked`.
 
 ---
 
-## Этап 4. Верификация (Definition of Done)
-Перед финальным отчётом проверь и подтверди фактами:
-1. **Переменные и отсутствие хардкода:** `.env` и файл переменных путей созданы и подхватываются; секреты не попали в Git (`git status` / `git check-ignore`); поиск по конфигам и скриптам не находит забытых жёстко зашитых путей старых сред.
-2. **Конфиги:** все JSON/TOML/YAML файлы синтаксически валидны.
-3. **Хуки:** ручной прогон каждого хука завершается с кодом `0` и укладывается в таймаут.
-4. **MCP:** каждый активный MCP-сервер стартует и отвечает на `initialize` / `tools/list` без ошибок зависимостей, путей и авторизации.
-5. **Скиллы и агенты:** все скиллы перенесены в штаб, все нужные скиллы и агенты обнаруживаются текущей ИИ-средой, нет битых ссылок и вытеснения из контекста.
-6. **Чистота:** в инструкциях и скриптах нет сломанных ссылок на старые среды и удалённые пути; `git status` по проектам чист.
+## Stage 2: Built-In Grill-Me (Storage & Architecture Interview)
+Even if no standalone `grill-me` skill is installed, run a focused, structured interview with the owner to resolve every ambiguity uncovered in Stage 1 before making any changes.
 
-В финальном ответе дай короткий паспорт готовности:
-- **Сделано:** ключевые изменения по структуре хранения, `.env`/переменным путей, зачистке хардкода, скиллам, агентам, модулям, MCP, хукам и расписаниям.
-- **Проверено:** точные команды и фактические результаты проверок.
-- **Осталось / блокеры:** только если нужен ключ, авторизация или отдельное решение владельца.
+**Interview rules:**
+- Ask **one question at a time** (or a compact batch only if strictly independent) until all forks are resolved.
+- Never ask questions whose answers can be read directly from files or code — check first.
+- For each question, provide **2–3 concrete options**, state the trade-offs (risk, maintenance, context cost), and **explicitly mark one option as "Recommended"**.
+- Cover at least the following areas (unless already unambiguous from the files):
+  1. **Storage structure:** Where the HQ root, personal/client projects, knowledge base (Vault), shared canon (rules, skills, agents), helper scripts/modules, secrets, and backups should physically live; which folders stay in place vs. get consolidated.
+  2. **`.env` and path-variables files:** Where the secrets `.env` lives (`600`, gitignored), where the HQ path-variables file and `.env.example` template live, and which standard variables to define (HQ root, projects, Vault, canon, interpreters).
+  3. **Instruction source of truth:** Which file is the single editable instruction file, and how to handle legacy entrypoints (relative symlinks, archive, or removal).
+  4. **Modularity & context budget:** What stays global (`core`) vs. what moves into project-scoped modules/profiles (e.g., finance, clients/docs, engineering/infra).
+  5. **Skills, agents, MCP, and schedules:** What moves into the HQ and stays active, what becomes lazy/profile-scoped, and what gets archived; agent boundaries/permissions and global MCP denylists for destructive tools.
+
+Summarize all agreed decisions (including the target folder map and `.env` schema) in 8–12 lines, get explicit owner approval ("Go ahead"), and only then proceed to Stage 3.
+
+---
+
+## Stage 3: Repair & Build Clean Structure
+
+1. **`.env`, path-variables file, and hardcode removal:**
+   - Create the secrets `.env` (`chmod 600`, strictly outside Git), `.env.example` (template without values), and a central path-variables file (auto-loaded by shell, scripts, and hooks).
+   - Remove all hardcoded absolute paths and secrets from scripts, hooks, MCP configs, skills, agents, and instructions, replacing them with environment variables and paths relative to the HQ root.
+2. **Storage structure & instructions:**
+   - Align paths and instructions with the agreed storage map and single source of truth; strip references to retired AI tools and dead commands.
+3. **Consolidate skills into the HQ:**
+   - Move all scattered skills into one canonical directory inside the HQ, deduplicate, fix broken references, and validate frontmatter.
+   - Set up an automated sync script from the HQ canon to the current AI environment's native skill discovery structure.
+4. **Configure agents (roles / subagents):**
+   - Consolidate and deduplicate all agent definitions inside the HQ canon.
+   - Adapt them to the current AI environment's native format with clear responsibilities, boundaries, tool permissions, and modular profile assignment (`core` vs. project profiles) so critical roles are never evicted from context.
+5. **Modularity, MCP, and security:**
+   - Move domain-specific MCP servers, skills, and agents out of global config into project-scoped modules/profiles, keeping global config lean (`core` only).
+   - Build or repair reproducible sync scripts for modules and projects (supporting per-project profile overrides in project metadata).
+   - Remove MCP duplicates and broken paths, enable lazy loading (if supported), and route local MCP servers through a unified scoping layer (per-profile `allowlist` + strict global `denylist` for destructive tools).
+6. **Hooks & schedules:**
+   - Adapt all hooks to native event names and tool matchers of the current AI environment, loading path variables and interpreters without hardcoding.
+   - Remove hook dependencies on legacy root directories; update or disable obsolete background schedules.
+7. **Git hygiene:**
+   - Add `.env`, local AI runtime files, and project plugin/profile files to global `~/.config/git/ignore` and root `.gitignore` so repositories stay clean and secrets cannot leak.
+
+---
+
+## Stage 4: Verification (Definition of Done)
+Before reporting completion, verify and prove with facts:
+1. **Variables & zero hardcoding:** `.env` and path-variables files exist and load properly; secrets are ignored by Git (`git status` / `git check-ignore`); grep across configs and scripts shows no leftover hardcoded legacy paths.
+2. **Configs:** All JSON/TOML/YAML files parse cleanly.
+3. **Hooks:** Manual execution of each hook exits with code `0` within its timeout.
+4. **MCP:** Every active MCP server starts and responds to `initialize` / `tools/list` without import, path, or auth errors.
+5. **Skills & agents:** All skills are consolidated inside the HQ, all required skills and agents are discovered by the current AI environment, with no broken links or context eviction.
+6. **Cleanliness:** No broken references to retired tools or deleted paths; `git status` is clean across projects.
+
+Return a concise readiness passport:
+- **Done:** Key changes across storage structure, `.env`/path variables, hardcode cleanup, skills, agents, modules, MCP, hooks, and schedules.
+- **Verified:** Exact commands run and factual results.
+- **Remaining / Blockers:** Only items requiring an owner key, login, or explicit decision.
