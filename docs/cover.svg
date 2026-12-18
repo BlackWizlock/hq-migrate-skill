@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" role="img" aria-labelledby="title">
+  <title id="title">AI HQ Skills. Five portable skills for AI agents by Axis Consult.</title>
+  <defs>
+    <linearGradient id="bg" x2="1" y2=".25">
+      <stop stop-color="#101b2a"/><stop offset="1" stop-color="#102e39"/>
+    </linearGradient>
+    <linearGradient id="paper" x2=".8" y2="1">
+      <stop stop-color="#abffe4"/><stop offset="1" stop-color="#37cabb"/>
+    </linearGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#92c5c8" opacity=".26"/>
+    </pattern>
+    <path id="page" d="M0 16 Q0 0 16 0 H162 L212 50 V222 Q212 238 196 238 H16 Q0 238 0 222Z"/>
+  </defs>
+  <rect width="1280" height="360" rx="22" fill="url(#bg)"/>
+  <rect x="694" y="12" width="565" height="336" fill="url(#grid)"/>
+  <g font-family="Arial, Helvetica, sans-serif">
+    <g fill="#80e5d1" font-size="18" font-weight="700" letter-spacing="4">
+      <text x="68" y="76">AXIS CONSULT</text>
+      <path d="M276 69 H338" stroke="#80e5d1" stroke-width="2"/>
+      <text x="364" y="76">OPEN SOURCE</text>
+    </g>
+    <text x="60" y="207" font-size="114" font-weight="700" fill="#f5fbff" letter-spacing="-5">AI HQ Skills</text>
+    <text x="68" y="281" font-size="32" fill="#c6dce3">Five portable skills for AI agents</text>
+  </g>
+  <g stroke="#102736" stroke-width="3">
+    <use href="#page" transform="translate(748 124) rotate(-24)" fill="#f0b65e"/>
+    <use href="#page" transform="translate(805 91) rotate(-15)" fill="#e3edf3"/>
+    <use href="#page" transform="translate(862 66) rotate(-5)" fill="#6591e7"/>
+    <use href="#page" transform="translate(928 48) rotate(5)" fill="#278493"/>
+    <g transform="translate(986 38) rotate(14)">
+      <use href="#page" fill="url(#paper)"/>
+      <path fill="#effff8" d="M162 0 V38 Q162 50 174 50 H212"/>
+      <path d="M47 87 L91 121 L47 155 M106 158 H164" stroke-width="13" fill="none"/>
+    </g>
+  </g>
+</svg>
